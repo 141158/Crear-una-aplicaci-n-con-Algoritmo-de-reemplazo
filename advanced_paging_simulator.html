@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Paging Simulator - Real-Time Dashboard</title>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=JetBrains+Mono:wght@400;700&display=swap"
+        rel="stylesheet">
+    <style>
+        :root {
+            --bg: #030712;
+            --panel-bg: rgba(17, 24, 39, 0.7);
+            --accent-primary: #6366f1;
+            --accent-secondary: #06b6d4;
+            --accent-tertiary: #f43f5e;
+            --text-primary: #f9fafb;
+            --text-muted: #9ca3af;
+            --glass-border: rgba(255, 255, 255, 0.08);
+            --success: #10b981;
+            --warning: #f59e0b;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background-color: var(--bg);
+            background-image:
+                radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.1) 0, transparent 50%),
+                radial-gradient(at 100% 100%, rgba(6, 182, 212, 0.1) 0, transparent 50%);
+            color: var(--text-primary);
+            font-family: 'Outfit', sans-serif;
+            min-height: 100vh;
+            overflow-x: hidden;
+            padding: 2rem;
+        }
+
+        .header {
+            max-width: 1400px;
+            margin: 0 auto 2rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .title-group h1 {
+            font-size: 2.5rem;
+            font-weight: 800;
+            background: linear-gradient(to right, #6366f1, #a855f7, #06b6d4);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: -1px;
+        }
+
+        .title-group p {
+            color: var(--text-muted);
+            font-size: 1.1rem;
+        }
+
+        .dashboard-grid {
+            display: grid;
+            grid-template-columns: 350px 1fr 350px;
+            grid-template-rows: auto 1fr;
+            gap: 1.5rem;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .panel {
+            background: var(--panel-bg);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 1.5rem;
+            padding: 1.5rem;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .panel:hover {
+            box-shadow: 0 20px 40px -15px rgba(0, 0, 0, 0.5);
+            border-color: rgba(99, 102, 241, 0.3);
+        }
+
+        .panel-heading {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            margin-bottom: 1.5rem;
+            font-size: 1.1rem;
+            font-weight: 600;
+            color: var(--accent-secondary);
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        /* CPU & Virtual Access */
+        .controls {
+            display: flex;
+            flex-direction: column;
+            gap: 1rem;
+        }
+
+        .input-group {
+            display: flex;
+            gap: 0.5rem;
+        }
+
+        input {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--glass-border);
+            border-radius: 0.75rem;
+            padding: 0.75rem 1rem;
+            color: white;
+            flex: 1;
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        .btn {
+            background: var(--accent-primary);
+            color: white;
+            border: none;
+            border-radius: 0.75rem;
+            padding: 0.75rem 1.5rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .btn:hover {
+            filter: brightness(1.2);
+            transform: translateY(-2px);
+        }
+
+        /* TLB Visualization */
+        .tlb-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 0.5rem;
+        }
+
+        .tlb-entry {
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid var(--glass-border);
+            padding: 0.75rem;
+            border-radius: 0.75rem;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.8rem;
+            position: relative;
+            overflow: hidden;
+            transition: all 0.3s ease;
+        }
+
+        .tlb-entry:hover {
+            background: rgba(56, 189, 248, 0.1);
+            border-color: var(--accent-secondary);
+        }
+
+        .tlb-entry.hit {
+            border-color: var(--success);
+            box-shadow: 0 0 15px rgba(16, 185, 129, 0.2);
+        }
+
+        .tlb-entry.miss {
+            border-color: var(--accent-tertiary);
+        }
+
+        /* Page Table */
+        .table-container {
+            overflow-y: auto;
+            max-height: 400px;
+            scrollbar-width: thin;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.85rem;
+        }
+
+        th {
+            text-align: left;
+            color: var(--text-muted);
+            padding: 0.75rem 0.5rem;
+            border-bottom: 1px solid var(--glass-border);
+        }
+
+        td {
+            padding: 0.75rem 0.5rem;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.02);
+        }
+
+        .bit {
+            width: 12px;
+            height: 12px;
+            border-radius: 3px;
+            display: inline-block;
+            vertical-align: middle;
+        }
+
+        .bit-on {
+            background: var(--success);
+            box-shadow: 0 0 8px var(--success);
+        }
+
+        .bit-off {
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .bit-dirty {
+            background: var(--accent-tertiary);
+            box-shadow: 0 0 8px var(--accent-tertiary);
+        }
+
+        /* Physical Memory Clock visualization */
+        .clock-container {
+            position: relative;
+            width: 200px;
+            height: 200px;
+            margin: 1rem auto;
+            border: 2px dashed var(--glass-border);
+            border-radius: 50%;
+        }
+
+        .clock-hand {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 50%;
+            height: 2px;
+            background: var(--accent-primary);
+            transform-origin: left;
+            transition: transform 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 10;
+        }
+
+        .frame-dot {
+            position: absolute;
+            width: 40px;
+            height: 40px;
+            background: var(--panel-bg);
+            border: 1px solid var(--glass-border);
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 0.7rem;
+            transform: translate(-50%, -50%);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .frame-dot:hover {
+            transform: translate(-50%, -50%) scale(1.1);
+            border-color: var(--accent-primary);
+        }
+
+        .frame-dot.active {
+            border-color: var(--accent-secondary);
+            background: rgba(6, 182, 212, 0.1);
+        }
+
+        /* System Metrics */
+        .metric-card {
+            background: rgba(0, 0, 0, 0.2);
+            padding: 1rem;
+            border-radius: 1rem;
+            margin-bottom: 1rem;
+            border-left: 4px solid var(--accent-primary);
+        }
+
+        .metric-value {
+            font-size: 1.5rem;
+            font-weight: 800;
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--accent-primary);
+        }
+
+        .metric-label {
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            text-transform: uppercase;
+        }
+
+        /* Animation Log */
+        .log-item {
+            padding: 0.5rem;
+            border-radius: 0.5rem;
+            background: rgba(255, 255, 255, 0.03);
+            border-left: 3px solid transparent;
+            animation: slideIn 0.3s ease-out;
+        }
+
+        .log-hit {
+            border-left-color: var(--success);
+            color: #6ee7b7;
+        }
+
+        .log-miss {
+            border-left-color: var(--warning);
+            color: #fcd34d;
+        }
+
+        .log-fault {
+            border-left-color: var(--accent-tertiary);
+            color: #f87171;
+        }
+
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateX(-10px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        /* Stress UI */
+        .stress-banner {
+            grid-column: 1 / -1;
+            background: linear-gradient(90deg, #f43f5e22, #0000 50%, #f43f5e22);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 0.75rem;
+            border-radius: 1rem;
+            border: 1px solid #f43f5e44;
+            font-weight: 600;
+            color: var(--accent-tertiary);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% {
+                opacity: 0.6;
+            }
+
+            50% {
+                opacity: 1;
+            }
+
+            100% {
+                opacity: 0.6;
+            }
+        }
+
+        .hardware-block {
+            background: #374151;
+            box-shadow: inset 0 0 5px rgba(0, 0, 0, 0.5);
+        }
+
+        .block-ram {
+            background: var(--success);
+            box-shadow: 0 0 10px rgba(16, 185, 129, 0.3);
+            color: white !important;
+        }
+
+        .block-disk {
+            background: #1f2937;
+            border-style: dashed !important;
+            animation: pulse-disk 3s infinite;
+        }
+
+        .block-dirty::after {
+            content: '';
+            position: absolute;
+            top: 4px;
+            right: 4px;
+            width: 6px;
+            height: 6px;
+            background: #f97316;
+            border-radius: 50%;
+            box-shadow: 0 0 8px #f97316;
+        }
+
+        @keyframes pulse-disk {
+            0% {
+                opacity: 0.7;
+            }
+
+            50% {
+                opacity: 1;
+            }
+
+            100% {
+                opacity: 0.7;
+            }
+        }
+
+        .theory-card {
+            background: linear-gradient(135deg, rgba(99, 102, 241, 0.1), rgba(6, 182, 212, 0.1));
+            border-radius: 1rem;
+            padding: 1rem;
+            margin-top: 1rem;
+            border: 1px solid var(--accent-primary);
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="header">
+        <div class="title-group">
+            <h1>Hardware Paging Visualizer</h1>
+            <p>TLB • MMU • Second Chance Algorithm • Real-Time Hardware Interaction</p>
+        </div>
+        <div class="controls-row">
+            <div id="stress-badge"
+                style="background: var(--accent-tertiary); padding: 0.5rem 1rem; border-radius: 20px; font-weight: 800; font-size: 0.8rem; display: flex; align-items: center; gap: 0.5rem;">
+                🔥 SISTEMA BAJO PRESIÓN (90% RAM)
+            </div>
+        </div>
+    </div>
+
+    <div class="dashboard-grid">
+        <div class="stress-banner" id="stress-status">� CONECTANDO AL HARDWARE...</div>
+
+        <!-- Left Column: CPU & TLB -->
+        <div class="panel">
+            <div class="panel-heading">💻 CPU & ACCESO A MEMORIA</div>
+
+            <div style="background: rgba(255,255,255,0.03); padding: 1rem; border-radius: 1rem; margin-bottom: 2rem;">
+                <p style="font-size: 0.8rem; color: var(--text-muted); margin-bottom: 1rem;">
+                    <b>Modo Real:</b> El sistema monitoriza 64MB de RAM real. Los bloques grises son páginas que Windows
+                    ha movido al disco.
+                </p>
+                <div class="controls">
+                    <div class="input-group">
+                        <input type="text" id="v-addr" placeholder="Ej: 0x4A2" value="0x123">
+                        <button class="btn" onclick="requestAddress()">BUSCAR</button>
+                    </div>
+                    <button class="btn" id="mode-btn" style="background: var(--text-muted); margin-top: 0.5rem;"
+                        onclick="toggleMode()">MODO: LECTURA</button>
+                </div>
+            </div>
+
+            <div class="panel-heading" style="font-size: 0.9rem">Páginas de Proceso (Simuladas)</div>
+            <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; max-height: 200px; overflow-y: auto; padding-right: 5px; margin-bottom: 1.5rem;"
+                id="vp-list">
+                <!-- Virtual pages clickable -->
+            </div>
+
+            <div style="margin-top: 2rem">
+                <div class="panel-heading" style="font-size: 0.9rem">Recent Translations (TLB Cache)</div>
+                <div class="tlb-grid" id="tlb-display">
+                    <!-- TLB Entries -->
+                </div>
+            </div>
+        </div>
+
+        <!-- Middle Column: Page Table & RAM -->
+        <div class="panel">
+            <div class="panel-heading" id="table-title">📋 TABLA DE PÁGINAS (MMU)</div>
+            <div class="table-container">
+                <table id="page-table">
+                    <thead>
+                        <tr>
+                            <th>VPN</th>
+                            <th>Frame</th>
+                            <th>P (Presencia)</th>
+                            <th>R (Ref)</th>
+                            <th>D (Dirty)</th>
+                            <th>Estado</th>
+                        </tr>
+                    </thead>
+                    <tbody id="page-table-body">
+                        <!-- Table rows -->
+                    </tbody>
+                </table>
+            </div>
+
+            <div style="margin-top: 2rem; display: flex; gap: 2rem; align-items: center;">
+                <div style="flex: 1">
+                    <div class="panel-heading">💾 RAM FISICA (RELÓJ)</div>
+                    <div class="clock-container" id="clock-vis">
+                        <div class="clock-hand" id="clock-hand"></div>
+                        <!-- Frame dots will be positioned here -->
+                    </div>
+                </div>
+                <div style="width: 200px">
+                    <div class="metric-card">
+                        <div class="metric-label">Fallos (Hard Faults)</div>
+                        <div class="metric-value" id="fault-count">0</div>
+                    </div>
+                    <div class="metric-card" style="border-left-color: var(--accent-secondary)">
+                        <div class="metric-label">TLB Hits</div>
+                        <div class="metric-value" id="hit-count">0</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column: System & Disk -->
+        <div class="panel">
+            <div class="panel-heading">📊 MONITOR DE HARDWARE (REAL)</div>
+            <div class="metric-card" id="ram-metric-card">
+                <div class="metric-label">RAM Física en Uso</div>
+                <div class="metric-value" id="real-ram">--%</div>
+                <div style="width: 100%; height: 4px; background: #333; margin-top: 5px; border-radius: 2px;">
+                    <div id="ram-bar"
+                        style="width: 0%; height: 100%; background: var(--accent-primary); border-radius: 2px;"></div>
+                </div>
+            </div>
+
+            <div style="margin-top: 2rem">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+                    <p style="font-size: 0.6rem; color: var(--text-muted); margin: 0;">Capa de 64MB monitorizada por
+                        Bridge.exe</p>
+                    <div style="display: flex; gap: 10px; align-items: center;">
+                        <span style="font-size: 0.6rem; color: var(--text-muted);">Modo:</span>
+                        <button id="mode-read" onclick="setAccessMode('read')"
+                            style="background: var(--accent-primary); border: none; padding: 2px 8px; border-radius: 4px; color: white; font-size: 0.6rem; cursor: pointer;">LECTURA</button>
+                        <button id="mode-write" onclick="setAccessMode('write')"
+                            style="background: #333; border: none; padding: 2px 8px; border-radius: 4px; color: white; font-size: 0.6rem; cursor: pointer;">ESCRITURA</button>
+                    </div>
+                </div>
+                <div style="display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px;" id="real-blocks">
+                    <!-- Real hardware blocks -->
+                </div>
+
+                <div
+                    style="margin-top: 1.5rem; border: 1px solid var(--glass-border); padding: 1rem; border-radius: 0.75rem; font-size: 0.8rem;">
+                    <strong style="color: var(--warning)">Swap / Disco (Simulado):</strong>
+                    <div id="disk-slots"
+                        style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 5px;">
+                        <!-- Disk pages -->
+                    </div>
+                </div>
+
+                <div
+                    style="margin-top: 1rem; border: 1px solid var(--glass-border); padding: 1rem; border-radius: 0.75rem; font-size: 0.8rem;">
+                    <strong style="color: var(--accent-primary)">Hardware Logger:</strong>
+                    <div id="event-log"
+                        style="height: 150px; overflow-y: auto; margin-top: 0.5rem; font-family: monospace;">
+                        <div class="log-item">Iniciando captura de datos reales...</div>
+                    </div>
+                </div>
+
+                <div class="theory-card">
+                    <strong style="color: var(--accent-secondary); font-size: 0.8rem;">📘 Teoría: Aging y Dirty
+                        Bits</strong>
+                    <p style="font-size: 0.65rem; color: var(--text-muted); margin-top: 0.4rem; line-height: 1.3;">
+                        <strong>Aging (0-7):</strong> Windows baja el número si no usas la página. <br>
+                        <strong>Punto Naranja (Dirty):</strong> Indica que la página fue <strong>escrita</strong>.
+                        Windows NO puede borrarla sin antes guardarla en el disco, lo que penaliza el rendimiento. <br>
+                        ¡Usa el modo <strong>ESCRITURA</strong> para ensuciar bloques!
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const FRAME_COUNT = 8;
+        const PAGE_COUNT = 32;
+        const TLB_SIZE = 4;
+
+        let clockPointer = 0;
+        let faultCount = 0;
+        let tlbHitCount = 0;
+        let isWriteMode = false;
+        let isBridgeConnected = false;
+
+        // State
+        let pageTable = [];
+        let tlb = [];
+        let frames = Array(FRAME_COUNT).fill(-1);
+        let disk = [];
+
+        let lastStates = [];
+        let realBlockAges = Array(64).fill(7); // 3-bit Aging (0-7)
+        let hardwareScannerIdx = 0; // The virtual "Clock Hand" for hardware
+        let accessMode = 'read';
+
+        function setAccessMode(mode) {
+            accessMode = mode;
+            document.getElementById('mode-read').style.background = mode === 'read' ? 'var(--accent-primary)' : '#333';
+            document.getElementById('mode-write').style.background = mode === 'write' ? '#f97316' : '#333';
+            log(`SISTEMA: Modo de acceso cambiado a ${mode.toUpperCase()}.`, "hit");
+        }
+
+        async function pollBridge() {
+            try {
+                const res = await fetch('http://localhost:8888', { mode: 'cors' });
+                if (!res.ok) throw new Error(`HTTP Error: ${res.status}`);
+                const data = await res.json();
+
+                if (!isBridgeConnected) {
+                    console.log("Bridge connection established:", data);
+                    log("CONECTADO: Recibiendo telemetría real de Windows.", "hit");
+                    document.getElementById('stress-status').innerText = "🚀 MONITORIZANDO HARDWARE REAL: El sistema responde al Stresser";
+                    isBridgeConnected = true;
+                }
+
+                // Update RAM gauge
+                document.getElementById('real-ram').innerText = data.ram_load + "%";
+                document.getElementById('ram-bar').style.width = data.ram_load + "%";
+                const card = document.getElementById('ram-metric-card');
+                if (data.ram_load > 85) {
+                    card.style.borderLeftColor = 'var(--accent-tertiary)';
+                    document.getElementById('ram-bar').style.backgroundColor = 'var(--accent-tertiary)';
+                } else {
+                    card.style.borderLeftColor = 'var(--accent-primary)';
+                    document.getElementById('ram-bar').style.backgroundColor = 'var(--accent-primary)';
+                }
+
+                // Detection of State Changes
+                if (lastStates.length > 0) {
+                    data.buffer_states.forEach((state, i) => {
+                        if (state != lastStates[i]) {
+                            if (state == 0) {
+                                log(`HARDWARE: Bloque ${i} expulsado a DISCO por falta de RAM.`, "fault");
+                            } else {
+                                log(`HARDWARE: Bloque ${i} recuperado a RAM mediante acceso directo.`, "hit");
+                            }
+                        }
+                    });
+                }
+                lastStates = [...data.buffer_states];
+
+                // Update Real Blocks
+                const container = document.getElementById('real-blocks');
+                container.innerHTML = data.buffer_states.map((rawState, i) => {
+                    const isPresent = (rawState & 1);
+                    const isDirty = (rawState & 2);
+
+                    // Windows-style 3-bit Aging: 7 (recently used) to 0 (old)
+                    if (isPresent) {
+                        if (Math.random() < 0.05) { // Simulate periodic sweep
+                            realBlockAges[i] = Math.max(0, realBlockAges[i] - 1);
+                        }
+                    } else {
+                        realBlockAges[i] = 0;
+                    }
+
+                    const age = realBlockAges[i];
+                    const hexAddr = (0x1000 + (i * (65536 / 64))).toString(16).toUpperCase();
+
+                    // Dynamic Color based on Age (7 = Softer Green, 0 = Gray)
+                    const hue = isPresent ? (140 + (age * 2)) : 220;
+                    const sat = isPresent ? (25 + (age * 7)) : 10;
+                    const light = isPresent ? (18 + (age * 2)) : 15;
+                    const bgColor = `hsl(${hue}, ${sat}%, ${light}%)`;
+
+                    return `
+                    <div 
+                        onclick="reinvokeBlock(${i})"
+                        class="hardware-block ${isPresent ? 'block-ram' : 'block-disk'} ${isDirty ? 'block-dirty' : ''}"
+                        style="height: 25px; cursor: pointer; border-radius: 4px; border: 1px solid rgba(255,255,255,0.1); transition: all 0.5s; position: relative; display: flex; align-items: center; justify-content: center; font-size: 0.6rem; font-weight: 800; color: white; background-color: ${bgColor};" 
+                        title="ADDR: 0x${hexAddr}\nESTADO: ${isPresent ? 'RAM' : 'DISCO'}\nMODIFICADO (Dirty): ${isDirty ? 'SI' : 'NO'}\nEDAD: ${age}\n(Clic para ${accessMode == 'read' ? 'Leer' : 'Escribir'})">
+                        ${isPresent ? age : '!!'}
+                    </div>
+                `}).join('');
+
+            } catch (e) {
+                console.error("Bridge Connection Error:", e);
+                if (isBridgeConnected) {
+                    log("ERROR: Se ha perdido la conexión con el Bridge C++.", "fault");
+                    isBridgeConnected = false;
+                }
+                document.getElementById('stress-status').innerText = "❌ ERROR DE CONEXIÓN: Verifica que bridge.exe esté abierto";
+            }
+            setTimeout(pollBridge, 1000);
+        }
+
+        async function reinvokeBlock(idx) {
+            log(`INVOCANDO: Acceso de ${accessMode.toUpperCase()} al bloque ${idx}...`, "hit");
+            realBlockAges[idx] = 7; // Reset to max priority (3-bit)
+            try {
+                await fetch(`http://localhost:8888/touch?idx=${idx}&mode=${accessMode}`, { mode: 'cors' });
+            } catch (e) {
+                console.error("Error al re-invocar:", e);
+            }
+        }
+
+        function init() {
+            // Initialize Page Table
+            for (let i = 0; i < PAGE_COUNT; i++) {
+                pageTable.push({
+                    vpn: i,
+                    frame: -1,
+                    present: 0,
+                    ref: 0,
+                    dirty: 0,
+                    lastAccess: '-'
+                });
+            }
+
+            // Create Virtual Page List
+            const vpList = document.getElementById('vp-list');
+            for (let i = 0; i < PAGE_COUNT; i++) {
+                const btn = document.createElement('div');
+                btn.className = 'tlb-entry';
+                btn.style.cursor = 'pointer';
+                btn.style.textAlign = 'center';
+                btn.id = `vp-btn-${i}`;
+                btn.innerText = `P${i}`;
+                btn.onclick = () => {
+                    document.getElementById('v-addr').value = `0x${(i * 0x100).toString(16).toUpperCase()}`;
+                    requestAddress();
+                };
+                vpList.appendChild(btn);
+            }
+
+            renderClock();
+            renderTable();
+            renderTLB();
+            renderDisk();
+            pollBridge();
+        }
+
+        function renderClock() {
+            const container = document.getElementById('clock-vis');
+            const dots = container.querySelectorAll('.frame-dot');
+            dots.forEach(d => d.remove());
+
+            for (let i = 0; i < FRAME_COUNT; i++) {
+                const dot = document.createElement('div');
+                dot.className = 'frame-dot';
+                if (frames[i] !== -1) dot.classList.add('active');
+
+                const angle = (i * (360 / FRAME_COUNT)) - 90;
+                const radius = 85;
+                const x = 100 + radius * Math.cos(angle * Math.PI / 180);
+                const y = 100 + radius * Math.sin(angle * Math.PI / 180);
+
+                dot.style.left = `${x}px`;
+                dot.style.top = `${y}px`;
+                dot.innerText = i;
+                dot.title = frames[i] === -1 ? `Marco ${i} Libre` : `Marco ${i} -> Pag ${frames[i]}`;
+                dot.onclick = () => {
+                    if (frames[i] !== -1) {
+                        const p = pageTable[frames[i]];
+                        log(`Marco ${i} info: Pag ${p.vpn}, R=${p.ref}, D=${p.dirty}`, 'hit');
+                    } else {
+                        log(`Marco ${i} está actualmente LIBRE.`, 'hit');
+                    }
+                };
+                container.appendChild(dot);
+            }
+            updateClockHand();
+        }
+
+        function updateClockHand() {
+            const angle = (clockPointer * (360 / FRAME_COUNT)) - 90;
+            document.getElementById('clock-hand').style.transform = `rotate(${angle}deg)`;
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('page-table-body');
+            tbody.innerHTML = pageTable.map(p => {
+                let status = p.present ? 'RAM' : (disk.includes(p.vpn) ? 'Disco' : '-');
+                return `
+                <tr id="page-row-${p.vpn}" style="${p.present ? 'background: rgba(99, 102, 241, 0.05)' : ''}">
+                    <td><b>${p.vpn}</b></td>
+                    <td>${p.frame === -1 ? '-' : p.frame}</td>
+                    <td><div class="bit ${p.present ? 'bit-on' : 'bit-off'}"></div></td>
+                    <td><div class="bit ${p.ref ? 'bit-on' : 'bit-off'}"></div></td>
+                    <td><div class="bit ${p.dirty ? 'bit-dirty' : 'bit-off'}"></div></td>
+                    <td style="color: ${p.present ? 'var(--success)' : 'var(--text-muted)'}">${status}</td>
+                </tr>
+            `}).join('');
+        }
+
+        function renderTLB() {
+            const container = document.getElementById('tlb-display');
+            container.innerHTML = Array(TLB_SIZE).fill(0).map((_, i) => {
+                const entry = tlb[i] || { vpn: '--', frame: '--' };
+                return `<div class="tlb-entry" id="tlb-entry-${i}">VPN: ${entry.vpn}<br>FRM: ${entry.frame}</div>`;
+            }).join('');
+        }
+
+        function renderDisk() {
+            const container = document.getElementById('disk-slots');
+            container.innerHTML = disk.map(vpn => `
+                <div style="background: rgba(245, 158, 11, 0.1); padding: 0.5rem; border-radius: 0.5rem; text-align: center; font-size: 0.7rem; border: 1px solid var(--warning)">
+                    P-${vpn}
+                </div>
+            `).join('');
+            if (disk.length === 0) container.innerHTML = '<p style="color: #444; font-size: 0.7rem; grid-column: 1/-1">No hay páginas en swap.</p>';
+        }
+
+        function log(msg, type = 'hit') {
+            const el = document.getElementById('event-log');
+            const item = document.createElement('div');
+            item.className = `log-item log-${type}`;
+            item.style.marginBottom = '5px';
+            item.style.fontSize = '0.75rem';
+            item.innerHTML = `<span style="color: #555">[${new Date().toLocaleTimeString().split(' ')[0]}]</span> ${msg}`;
+            el.prepend(item);
+        }
+
+        async function requestAddress() {
+            const addrInput = document.getElementById('v-addr').value;
+            const vpn = Math.floor(parseInt(addrInput, 16) / 0x100) % PAGE_COUNT;
+
+            if (isNaN(vpn)) {
+                log("Error: Dirección no válida. Usa hexadecimal (ej: 0x123)", "fault");
+                return;
+            }
+
+            // Highlight virtual page button
+            const btn = document.getElementById(`vp-btn-${vpn}`);
+            if (btn) {
+                btn.style.borderColor = 'var(--accent-primary)';
+                setTimeout(() => btn.style.borderColor = 'var(--glass-border)', 500);
+            }
+
+            log(`MMU: Accediendo dirección <b>${addrInput}</b> -> VPN <b>${vpn}</b>`, 'hit');
+
+            // 1. TLB Check
+            const tlbIdx = tlb.findIndex(e => e.vpn === vpn);
+            if (tlbIdx !== -1) {
+                tlbHitCount++;
+                document.getElementById('hit-count').innerText = tlbHitCount;
+                log(`TLB HIT! Traducción obtenida de caché en 1ns.`, 'hit');
+                pulseTLB(tlbIdx, 'hit');
+                updatePageBits(vpn);
+                return;
+            }
+            log(`TLB MISS! Buscando en la Tabla de Páginas (Memoria RAM)...`, 'miss');
+
+            // 2. Page Table Check
+            const page = pageTable[vpn];
+            if (page.present) {
+                log(`MMU: Página ${vpn} está en Marco ${page.frame}.`, 'hit');
+                addToTLB(vpn, page.frame);
+                updatePageBits(vpn);
+            } else {
+                faultCount++;
+                document.getElementById('fault-count').innerText = faultCount;
+                log(`¡FALLO DE PÁGINA! VPN ${vpn} no está en RAM física.`, 'fault');
+                await handlePageFault(vpn);
+            }
+            renderTable();
+            renderTLB();
+        }
+
+        async function handlePageFault(vpn) {
+            let victimIdx = -1;
+            log(`Activando Algoritmo del Reloj para liberar un marco...`, 'miss');
+
+            while (victimIdx === -1) {
+                const fIndex = clockPointer;
+                const activeVpn = frames[fIndex];
+                updateClockHand();
+
+                await new Promise(r => setTimeout(r, 600));
+
+                if (activeVpn === -1) {
+                    victimIdx = fIndex;
+                    log(`Marco físico ${fIndex} está vacío. Asignando directamente.`, 'hit');
+                } else {
+                    const victimPage = pageTable[activeVpn];
+                    if (victimPage.ref === 1) {
+                        log(`Marco ${fIndex} (Pag ${activeVpn}) tiene R=1. Se perdona y se pone R=0.`, 'miss');
+                        victimPage.ref = 0;
+                        renderTable();
+                        clockPointer = (clockPointer + 1) % FRAME_COUNT;
+                    } else {
+                        log(`Marco ${fIndex} (Pag ${activeVpn}) tiene R=0. ¡Desalojando!`, 'fault');
+                        if (victimPage.dirty) {
+                            log(`Página ${activeVpn} está "Sucia" (D=1). Volcando cambios a disco...`, 'fault');
+                            if (!disk.includes(activeVpn)) disk.push(activeVpn);
+                        } else {
+                            log(`Página ${activeVpn} limpia (D=0). No requiere escritura en disco.`, 'hit');
+                        }
+                        victimPage.present = 0;
+                        victimPage.frame = -1;
+                        victimIdx = fIndex;
+                    }
+                }
+            }
+
+            // Load new page
+            frames[victimIdx] = vpn;
+            pageTable[vpn].present = 1;
+            pageTable[vpn].frame = victimIdx;
+            pageTable[vpn].ref = 1;
+            pageTable[vpn].dirty = isWriteMode ? 1 : 0;
+
+            disk = disk.filter(v => v !== vpn);
+
+            clockPointer = (clockPointer + 1) % FRAME_COUNT;
+            renderClock();
+            renderDisk();
+            addToTLB(vpn, victimIdx);
+            log(`Cargado VPN ${vpn} -> Marco ${victimIdx}. TLB actualizado.`, 'success');
+        }
+
+        function addToTLB(vpn, frame) {
+            if (tlb.length >= TLB_SIZE) tlb.shift();
+            tlb.push({ vpn, frame });
+            renderTLB();
+        }
+
+        function updatePageBits(vpn) {
+            pageTable[vpn].ref = 1;
+            if (isWriteMode) pageTable[vpn].dirty = 1;
+            renderTable();
+        }
+
+        function toggleMode() {
+            isWriteMode = !isWriteMode;
+            const btn = document.getElementById('mode-btn');
+            btn.innerText = `MODO: ${isWriteMode ? 'ESCRITURA' : 'LECTURA'}`;
+            btn.style.background = isWriteMode ? 'var(--accent-tertiary)' : 'var(--text-muted)';
+            log(`Modo de acceso cambiado a ${isWriteMode ? 'ESCRITURA' : 'LECTURA'}.`, 'hit');
+        }
+
+        function pulseTLB(idx, type) {
+            const el = document.getElementById(`tlb-entry-${idx}`);
+            if (el) {
+                el.classList.add(type);
+                setTimeout(() => el.classList.remove(type), 500);
+            }
+        }
+
+        init();
+    </script>
+</body>
+
+</html>

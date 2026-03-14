@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Informe Técnico: Arquitectura de Paginación Real</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&family=JetBrains+Mono&display=swap');
+
+        :root {
+            --bg: #0f172a;
+            --card-bg: #1e293b;
+            --accent: #38bdf8;
+            --accent-secondary: #f472b6;
+            --accent-tertiary: #fbbf24;
+            --text: #f8fafc;
+            --text-muted: #94a3b8;
+            --success: #10b981;
+            --warning: #f97316;
+        }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            line-height: 1.6;
+            margin: 0;
+            padding: 0;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 4rem 2rem;
+        }
+
+        header {
+            text-align: center;
+            margin-bottom: 4rem;
+        }
+
+        h1 {
+            font-size: 3rem;
+            font-weight: 800;
+            margin-bottom: 1rem;
+            background: linear-gradient(135deg, var(--accent), var(--accent-secondary));
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .subtitle {
+            font-size: 1.25rem;
+            color: var(--text-muted);
+        }
+
+        .card {
+            background: var(--card-bg);
+            border: 1px solid rgba(255, 255, 255, 0.05);
+            border-radius: 1.5rem;
+            padding: 2.5rem;
+            margin-bottom: 2rem;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        h2 {
+            border-left: 4px solid var(--accent);
+            padding-left: 1rem;
+            margin-top: 0;
+            margin-bottom: 1.5rem;
+            color: var(--accent);
+            font-size: 1.5rem;
+        }
+
+        h3 {
+            color: var(--accent-secondary);
+            font-size: 1.25rem;
+            margin-top: 2rem;
+        }
+
+        p {
+            margin-bottom: 1rem;
+        }
+
+        code {
+            font-family: 'JetBrains Mono', monospace;
+            background: rgba(0, 0, 0, 0.3);
+            padding: 0.2rem 0.4rem;
+            border-radius: 0.4rem;
+            color: var(--accent-tertiary);
+            font-size: 0.9em;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+            margin-top: 2rem;
+        }
+
+        .metric {
+            text-align: center;
+            padding: 1.5rem;
+            background: rgba(255, 255, 255, 0.03);
+            border-radius: 1rem;
+        }
+
+        .metric-val {
+            font-size: 2rem;
+            font-weight: 800;
+            display: block;
+            color: var(--accent);
+        }
+
+        .metric-label {
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: var(--text-muted);
+        }
+
+        .feature-list {
+            list-style: none;
+            padding: 0;
+        }
+
+        .feature-list li {
+            margin-bottom: 1rem;
+            display: flex;
+            align-items: flex-start;
+        }
+
+        .feature-list li::before {
+            content: "✦";
+            color: var(--accent);
+            margin-right: 1rem;
+            font-weight: bold;
+        }
+
+        ul {
+            padding-left: 1.5rem;
+            color: var(--text-muted);
+        }
+
+        li {
+            margin-bottom: 0.5rem;
+        }
+
+        .badge {
+            background: rgba(56, 189, 248, 0.1);
+            color: var(--accent);
+            padding: 0.25rem 0.75rem;
+            border-radius: 2rem;
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .dirty-badge {
+            background: rgba(249, 115, 22, 0.1);
+            color: var(--warning);
+        }
+
+        footer {
+            text-align: center;
+            padding: 3rem;
+            color: var(--text-muted);
+            font-size: 0.8rem;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <header>
+            <h1>Informe Técnico</h1>
+            <p class="subtitle">Arquitectura del Simulador de Paginación y Monitor de Hardware</p>
+            <p style="margin-top: 1rem; font-weight: 600; color: var(--accent);">
+                Autor: Cesar Andersson Saire Hancco <br>
+                Código: 141158
+            </p>
+        </header>
+
+        <section class="card">
+            <h2>1. Resumen Ejecutivo</h2>
+            <p>Este sistema implementa un monitor de hardware de doble capa diseñado para observar y experimentar con la
+                gestión de memoria real en entornos Windows. A diferencia de un simulador estático, esta herramienta
+                utiliza llamadas nativas al núcleo (C++) para rastrear el estado de cuadros de memoria específicos en la
+                RAM física.</p>
+
+            <div class="grid">
+                <div class="metric">
+                    <span class="metric-val">64 MB</span>
+                    <span class="metric-label">Buffer de Observación</span>
+                </div>
+                <div class="metric">
+                    <span class="metric-val">3-Bit</span>
+                    <span class="metric-label">Lógica de Aging</span>
+                </div>
+            </div>
+
+            <h3>1.5 Parte 1: Simulación del Algoritmo de Reloj</h3>
+            <p>Como base teórica del proyecto, se desarrolló un simulador del <strong>Algoritmo de Reloj (Segunda
+                    Oportunidad)</strong>. Este componente permite visualizar cómo el bit de referencia interactúa con
+                el puntero de sustitución de páginas en un entorno controlado de marcos de memoria (Frames),
+                estableciendo los fundamentos para la implementación del monitor de hardware.</p>
+        </section>
+
+        <section class="card">
+            <h2>2. Arquitectura del Sistema</h2>
+            <p>El proyecto se divide en un puente de datos (Backend) y una visualización dinámica (Frontend).</p>
+
+            <h3>Backend: Bridge C++ V2</h3>
+            <p>El binario <code>paging_experiment_bridge.exe</code> realiza las siguientes funciones críticas:</p>
+            <ul class="feature-list">
+                <li><strong>Inspección del Working Set</strong>: Utiliza la API <code>QueryWorkingSetEx</code> para
+                    determinar si bloques específicos residen en la RAM física (Bit de Presencia).</li>
+                <li><strong>Rastreo de Dirty Bits</strong>: Implementa un registro de modificaciones para señalar
+                    páginas que han sido escritas y requieren guardado en disco.</li>
+                <li><strong>Interfaz HTTP</strong>: Expone una micro-API en el puerto <code>8888</code> para transmitir
+                    estados en formato JSON al simulador web.</li>
+            </ul>
+
+            <h3>Frontend: Dashboard Avanzado</h3>
+            <p>La interfaz HTML5/JS renderiza los datos en una cuadrícula lógica, añadiendo capas de simulación de
+                comportamiento de kernel:</p>
+            <ul class="feature-list">
+                <li><strong>Algoritmo de Reloj</strong>: Un escáner visual que recorre los bloques simulando la mano del
+                    "Clock Hand" del kernel.</li>
+                <li><strong>Colorimetría HSL</strong>: Traduce la "edad" de las páginas en un gradiente del verde al
+                    gris.</li>
+            </ul>
+        </section>
+
+        <h3>Herramienta de Carga: RAM Stresser</h3>
+        <p>Para observar la paginación en acción, el proyecto incluye un <code>ram_stresser.exe</code>. Esta herramienta
+            tiene la función de:</p>
+        <ul class="feature-list">
+            <li><strong>Presión de Memoria</strong>: Asignar y "tocar" grandes bloques de memoria dinámicamente para
+                agotar la RAM física disponible.</li>
+            <li><strong>Forzado de Evicciones</strong>: Obliga al kernel de Windows a recortar el Working Set activo de
+                nuestro Bridge, permitiendo ver en tiempo real cómo los bloques pasan de RAM a DISCO (Color Verde a
+                Gris).</li>
+            <li><strong>Simulación de Carga Real</strong>: Permite validar cómo el algoritmo de Aging degrada las
+                páginas que no están siendo estresadas activamente por el usuario.</li>
+        </ul>
+        </section>
+
+        <section class="card">
+            <h2>3. Lógica de Paginación Implementada</h2>
+
+            <h3>El Algoritmo de Envejecimiento (Aging)</h3>
+            <p>Windows no utiliza un algoritmo LRU (Least Recently Used) estricto debido a su alto coste de CPU. En su
+                lugar, utiliza un sistema de <strong>3 bits</strong>:</p>
+            <ul>
+                <li>Cada página comienza con una prioridad de <code>7</code>.</li>
+                <li>Periódicamente, el kernel escanea las páginas. Si una página no ha sido accedida, su prioridad baja.
+                </li>
+                <li>Las páginas con prioridad <code>0</code> son las primeras candidatas a ser enviadas a la <em>Standby
+                        List</em> o al archivo de paginación.</li>
+            </ul>
+
+            <h3>Dirty Bit y la Penalización de Escritura</h3>
+            <p>El informe resalta el comportamiento del <span class="badge dirty-badge">Dirty Bit</span> detectado por
+                el monitor:</p>
+            <p>Cuando un bloque es marcado como "Sucio" (Dirty), el monitor le asigna un punto naranja. Técnicamente,
+                esto significa que el contenido en RAM difiere del contenido en disco. Bajo presión de memoria, Windows
+                priorizará la expulsión de páginas "limpias" para evitar el tiempo de escritura, lo cual es observable
+                mediante el uso de <code>ram_stresser.exe</code>.</p>
+        </section>
+
+        <section class="card">
+            <h2>4. Conclusiones del Experimento</h2>
+            <p>Mediante el uso de esta herramienta, se han validado las siguientes heurísticas de Windows:</p>
+            <ul class="feature-list">
+                <li>El sistema operativo prioriza el mantenimiento del Working Set por encima del orden teórico de
+                    algoritmos si hay baja presión de memoria.</li>
+                <li>El rejuvenecimiento de páginas (clic en bloques grises) provoca un <strong>Page Fault</strong> real
+                    que es manejado por el procesador e inmediatamente reportado por el monitor.</li>
+                <li>La fragmentación de páginas en el hardware real no sigue un patrón lineal, sino que se distribuye
+                    según la carga del sistema.</li>
+            </ul>
+        </section>
+
+        <footer>
+            <p>Proyecto de Ingeniería de Sistemas Operativos &copy; 2026</p>
+            <p>Desarrollado para la experimentación de arquitecturas x86_64.</p>
+        </footer>
+    </div>
+</body>
+
+</html>
